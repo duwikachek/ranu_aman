@@ -21,6 +21,16 @@ import { LiveViewScreen } from './screens/LiveViewScreen';
 import { EventsGalleryScreen } from './screens/EventsGalleryScreen';
 import { CameraModeScreen } from './screens/CameraModeScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import {
+  deleteCameraFromSupabase,
+  deleteEventFromSupabase,
+  fetchCamerasFromSupabase,
+  fetchEventsFromSupabase,
+  insertEventToSupabase,
+  isSupabaseConfigured,
+  supabase,
+  upsertCameraToSupabase,
+} from './lib/supabase';
 
 export const App: React.FC = () => {
   const [appMode, setAppMode] = useState<AppMode>('monitor');
@@ -35,6 +45,68 @@ export const App: React.FC = () => {
 
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [dbReady, setDbReady] = useState(false);
+
+  // Sync initial data & Realtime changes from Supabase
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    let active = true;
+
+    const loadInitial = async () => {
+      const [camRes, evtRes] = await Promise.all([
+        fetchCamerasFromSupabase(),
+        fetchEventsFromSupabase(),
+      ]);
+
+      if (!active) return;
+
+      if (!camRes.error && camRes.cameras) {
+        setDbReady(true);
+        if (camRes.cameras.length > 0) {
+          setCameras(camRes.cameras);
+          setSelectedCameraId(camRes.cameras[0].id);
+        }
+      }
+
+      if (!evtRes.error && evtRes.events && evtRes.events.length > 0) {
+        setClips(evtRes.events);
+      }
+    };
+
+    loadInitial();
+
+    const channel = supabase
+      .channel('cambekas-db-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'cameras' },
+        () => {
+          fetchCamerasFromSupabase().then((res) => {
+            if (active && res.cameras && res.cameras.length > 0) {
+              setCameras(res.cameras);
+            }
+          });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'events' },
+        () => {
+          fetchEventsFromSupabase().then((res) => {
+            if (active && res.events) {
+              setClips(res.events);
+            }
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase?.removeChannel(channel);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -53,7 +125,14 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateCamera = (id: string, patch: Partial<CameraDevice>) => {
-    setCameras((prev) => prev.map((cam) => (cam.id === id ? { ...cam, ...patch } : cam)));
+    setCameras((prev) =>
+      prev.map((cam) => {
+        if (cam.id !== id) return cam;
+        const updated = { ...cam, ...patch };
+        if (dbReady) void upsertCameraToSupabase(updated);
+        return updated;
+      })
+    );
   };
 
   const handleSelectCameraForLive = (id: string) => {
@@ -84,6 +163,7 @@ export const App: React.FC = () => {
       previewImage: INITIAL_CAMERAS[0].previewImage,
     };
     setCameras((prev) => [...prev, newCam]);
+    if (dbReady) void upsertCameraToSupabase(newCam, code);
     showToast(`Kamera "${name}" berhasil ditautkan.`);
   };
 
@@ -107,6 +187,7 @@ export const App: React.FC = () => {
       thumbnail: camera.previewImage,
     };
     setClips((prev) => [newClip, ...prev]);
+    if (dbReady) void insertEventToSupabase(newClip);
     showToast(`Foto HD dari ${camera.name} tersimpan ke Galeri.`);
   };
 
@@ -132,11 +213,13 @@ export const App: React.FC = () => {
       thumbnail: camera.previewImage,
     };
     setClips((prev) => [newClip, ...prev]);
+    if (dbReady) void insertEventToSupabase(newClip);
     showToast(`Klip ${m}:${s} dari ${camera.name} tersimpan.`);
   };
 
   const handleDeleteClip = (id: string) => {
     setClips((prev) => prev.filter((c) => c.id !== id));
+    if (dbReady) void deleteEventFromSupabase(id);
     showToast('Klip dihapus dari galeri.');
   };
 
@@ -148,6 +231,7 @@ export const App: React.FC = () => {
     if (cameras.length > 1) {
       const removed = cameras[cameras.length - 1];
       setCameras((prev) => prev.slice(0, -1));
+      if (dbReady) void deleteCameraFromSupabase(removed.id);
       if (selectedCameraId === removed.id) {
         setSelectedCameraId(cameras[0].id);
       }
@@ -166,7 +250,13 @@ export const App: React.FC = () => {
     <div className="min-h-screen w-full max-w-[390px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col justify-between pb-[96px] border-x border-light-outline-variant/30 dark:border-dark-outline-variant/30">
       <Header
         onScanQr={() => setIsQrOpen(true)}
-        modeLabel={showCameraHome ? 'MODE KAMERA · 24 JAM' : 'WEBRTC · E2EE'}
+        modeLabel={
+          showCameraHome
+            ? 'MODE KAMERA · 24 JAM'
+            : dbReady
+              ? 'SUPABASE · REALTIME'
+              : 'WEBRTC · E2EE'
+        }
       />
 
       <main className="flex-1 px-page-margin pt-gutter-md flex flex-col">

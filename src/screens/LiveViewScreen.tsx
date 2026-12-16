@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CameraDevice, VideoQuality } from '../types';
 import { Icon } from '../components/Icon';
 import { SimulatedFeed } from '../components/SimulatedFeed';
+import { SignalingState, startMonitorViewer } from '../lib/webrtc';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 interface LiveViewScreenProps {
   cameras: CameraDevice[];
@@ -26,6 +28,33 @@ export const LiveViewScreen: React.FC<LiveViewScreenProps> = ({
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [shutterFlash, setShutterFlash] = useState(false);
   const [clockText, setClockText] = useState('14:32:08 WIB');
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [rtcState, setRtcState] = useState<SignalingState>('idle');
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Connect WebRTC viewer via Supabase Realtime Broadcast
+  useEffect(() => {
+    if (!camera || !isSupabaseConfigured) {
+      setRemoteStream(null);
+      setRtcState('idle');
+      return;
+    }
+    const stop = startMonitorViewer(
+      camera.id,
+      (stream) => setRemoteStream(stream),
+      setRtcState
+    );
+    return () => {
+      stop();
+      setRemoteStream(null);
+    };
+  }, [camera?.id]);
+
+  useEffect(() => {
+    if (remoteVideoRef.current && remoteStream) {
+      remoteVideoRef.current.srcObject = remoteStream;
+    }
+  }, [remoteStream]);
 
   // Update simulated live clock every second
   useEffect(() => {
@@ -116,15 +145,26 @@ export const LiveViewScreen: React.FC<LiveViewScreenProps> = ({
       {/* Main 720p Live Viewport */}
       <article className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden flex flex-col">
         <div className="relative w-full aspect-video bg-dark-surface-container-lowest overflow-hidden">
-          <SimulatedFeed
-            src={camera.previewImage}
-            alt={`Live view ${camera.name}`}
-            zoom={camera.zoom}
-            lowLight={camera.lowLightEnabled}
-            flashlight={camera.flashlightEnabled}
-            isOffline={camera.status === 'offline'}
-            showReticle
-          />
+          {remoteStream && rtcState === 'connected' ? (
+            <video
+              ref={remoteVideoRef}
+              autoPlay
+              playsInline
+              muted={!camera.audioEnabled}
+              style={{ transform: `scale(${camera.zoom})` }}
+              className="w-full h-full object-cover transition-transform duration-150 ease-out"
+            />
+          ) : (
+            <SimulatedFeed
+              src={camera.previewImage}
+              alt={`Live view ${camera.name}`}
+              zoom={camera.zoom}
+              lowLight={camera.lowLightEnabled}
+              flashlight={camera.flashlightEnabled}
+              isOffline={camera.status === 'offline'}
+              showReticle
+            />
+          )}
 
           {shutterFlash && (
             <div className="pointer-events-none absolute inset-0 bg-white/75 transition-opacity duration-150" />

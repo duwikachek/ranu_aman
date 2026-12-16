@@ -3,6 +3,8 @@ import { CameraLens, DetectionSettings, VideoQuality } from '../types';
 import { Icon } from '../components/Icon';
 import { ToggleSwitch } from '../components/ToggleSwitch';
 import { QrMatrixSvg } from '../components/QrMatrixSvg';
+import { SignalingState, startCameraBroadcast } from '../lib/webrtc';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 interface CameraModeScreenProps {
   onBackToMonitor: () => void;
@@ -21,7 +23,9 @@ export const CameraModeScreen: React.FC<CameraModeScreenProps> = ({
   const [useRealWebcam, setUseRealWebcam] = useState(false);
   const [webcamError, setWebcamError] = useState<string | null>(null);
   const [qrCodeValue, setQrCodeValue] = useState('CBK-8492');
+  const [rtcState, setRtcState] = useState<SignalingState>('idle');
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const handleRegenerateQr = () => {
     const rand = Math.floor(1000 + Math.random() * 9000);
@@ -29,31 +33,47 @@ export const CameraModeScreen: React.FC<CameraModeScreenProps> = ({
   };
 
   useEffect(() => {
-    let stream: MediaStream | null = null;
-    if (useRealWebcam && navigator.mediaDevices?.getUserMedia) {
+    let cancelled = false;
+    if ((useRealWebcam || isStreaming) && navigator.mediaDevices?.getUserMedia) {
       navigator.mediaDevices
         .getUserMedia({
           video: { facingMode: lens === 'depan' ? 'user' : 'environment' },
-          audio: false,
+          audio: true,
         })
         .then((s) => {
-          stream = s;
+          if (cancelled) {
+            s.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          streamRef.current = s;
           if (videoRef.current) {
             videoRef.current.srcObject = s;
           }
+          setUseRealWebcam(true);
           setWebcamError(null);
         })
         .catch(() => {
           setWebcamError('Izin kamera browser ditolak atau perangkat tidak tersedia.');
           setUseRealWebcam(false);
+          setIsStreaming(false);
         });
+    } else if (!useRealWebcam && !isStreaming && streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     }
     return () => {
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
+      cancelled = true;
     };
-  }, [useRealWebcam, lens]);
+  }, [useRealWebcam, isStreaming, lens]);
+
+  useEffect(() => {
+    if (!isStreaming || !streamRef.current || !isSupabaseConfigured) {
+      setRtcState('idle');
+      return;
+    }
+    const stop = startCameraBroadcast(qrCodeValue, streamRef.current, setRtcState);
+    return () => stop();
+  }, [isStreaming, qrCodeValue, useRealWebcam]);
 
   const storagePercent = Math.min(
     100,
@@ -128,6 +148,9 @@ export const CameraModeScreen: React.FC<CameraModeScreenProps> = ({
             </span>
             <span className="font-mono text-mono-sm text-dark-on-surface px-gutter-sm py-gutter-xs rounded-full bg-dark-surface-container-lowest/85 border border-dark-outline-variant">
               {quality}
+              {isStreaming && isSupabaseConfigured
+                ? ` · ${rtcState === 'connected' ? 'RTC AKTIF' : 'MENUNGGU'}`
+                : ''}
             </span>
           </div>
         </div>
