@@ -42,6 +42,11 @@ create table if not exists public.events (
   created_at timestamptz not null default now()
 );
 
+-- Berikan hak akses tabel ke role anon dan authenticated
+grant usage on schema public to anon, authenticated;
+grant all privileges on table public.cameras to anon, authenticated;
+grant all privileges on table public.events to anon, authenticated;
+
 -- Aktifkan Row Level Security (RLS)
 alter table public.cameras enable row level security;
 alter table public.events enable row level security;
