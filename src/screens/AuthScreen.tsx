@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Icon } from '../components/Icon';
 import { signInWithEmail, signUpWithEmail } from '../lib/supabase';
 
 export const AuthScreen: React.FC = () => {
@@ -42,12 +41,16 @@ export const AuthScreen: React.FC = () => {
       <div className="flex flex-col gap-gutter-lg">
         {/* Brand Header */}
         <div className="flex items-center gap-gutter-sm">
-          <div className="w-11 h-11 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center">
-            <Icon name="videocam" className="text-[24px] text-light-on-surface dark:text-dark-on-surface" />
+          <div className="w-11 h-11 rounded-md overflow-hidden bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center">
+            <img
+              src={`${import.meta.env.BASE_URL}logo-ranu-camera.jpg`}
+              alt="Logo Ranu Camera"
+              className="w-full h-full object-cover"
+            />
           </div>
           <div className="flex flex-col">
             <h1 className="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface">
-              CamBekas
+              Ranu Camera
             </h1>
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               AKSES KELUARGA · SUPABASE AUTH
