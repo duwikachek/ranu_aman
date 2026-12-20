@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.CamBekas" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#141313</item>
+        <item name="android:navigationBarColor">#1C1B1C</item>
+    </style>
+</resources>
