@@ -202,3 +202,27 @@ export async function deleteEventFromSupabase(id: string): Promise<boolean> {
   const { error } = await supabase.from('events').delete().eq('id', id);
   return !error;
 }
+
+export async function signInWithEmail(
+  email: string,
+  password: string
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase belum dikonfigurasi' };
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return { error: error ? error.message : null };
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string
+): Promise<{ error: string | null; needsConfirmation: boolean }> {
+  if (!supabase) return { error: 'Supabase belum dikonfigurasi', needsConfirmation: false };
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) return { error: error.message, needsConfirmation: false };
+  return { error: null, needsConfirmation: !data.session };
+}
+
+export async function signOutUser(): Promise<void> {
+  if (!supabase) return;
+  await supabase.auth.signOut();
+}

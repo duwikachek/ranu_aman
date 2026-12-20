@@ -124,19 +124,95 @@ object SampleData {
     )
 }
 
-class SupabaseRepository {
+data class AuthResult(
+    val accessToken: String? = null,
+    val email: String? = null,
+    val error: String? = null,
+    val needsConfirmation: Boolean = false
+)
+
+class SupabaseRepository(
+    var accessToken: String? = null
+) {
     private val client = OkHttpClient()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     val isConfigured: Boolean
         get() = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
 
+    private fun authBearer(): String = accessToken ?: BuildConfig.SUPABASE_ANON_KEY
+
+    suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!isConfigured) return@withContext AuthResult(error = "Supabase belum dikonfigurasi")
+        val payload = JSONObject().apply {
+            put("email", email)
+            put("password", password)
+        }
+        val request = Request.Builder()
+            .url("${BuildConfig.SUPABASE_URL}/auth/v1/token?grant_type=password")
+            .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+
+        runCatching {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(body) }.getOrNull()
+                if (!response.isSuccessful) {
+                    val msg = obj?.optString("error_description")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: obj?.optString("msg")?.takeIf { it.isNotBlank() }
+                        ?: "Email atau kata sandi salah"
+                    return@use AuthResult(error = msg)
+                }
+                val token = obj?.optString("access_token").orEmpty()
+                val userEmail = obj?.optJSONObject("user")?.optString("email") ?: email
+                accessToken = token
+                AuthResult(accessToken = token, email = userEmail)
+            }
+        }.getOrElse { AuthResult(error = it.message ?: "Gagal terhubung ke server") }
+    }
+
+    suspend fun signUp(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!isConfigured) return@withContext AuthResult(error = "Supabase belum dikonfigurasi")
+        val payload = JSONObject().apply {
+            put("email", email)
+            put("password", password)
+        }
+        val request = Request.Builder()
+            .url("${BuildConfig.SUPABASE_URL}/auth/v1/signup")
+            .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+
+        runCatching {
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                val obj = runCatching { JSONObject(body) }.getOrNull()
+                if (!response.isSuccessful) {
+                    val msg = obj?.optString("msg")?.takeIf { it.isNotBlank() }
+                        ?: obj?.optString("error_description")?.takeIf { it.isNotBlank() }
+                        ?: "Gagal mendaftarkan akun"
+                    return@use AuthResult(error = msg)
+                }
+                val token = obj?.optString("access_token").orEmpty()
+                if (token.isNotBlank()) {
+                    val userEmail = obj?.optJSONObject("user")?.optString("email") ?: email
+                    accessToken = token
+                    AuthResult(accessToken = token, email = userEmail)
+                } else {
+                    AuthResult(needsConfirmation = true)
+                }
+            }
+        }.getOrElse { AuthResult(error = it.message ?: "Gagal terhubung ke server") }
+    }
+
     suspend fun fetchCameras(): List<CameraItem>? = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext null
         val request = Request.Builder()
             .url("${BuildConfig.SUPABASE_URL}/rest/v1/cameras?select=*&order=updated_at.desc")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
+            .addHeader("Authorization", "Bearer ${authBearer()}")
             .get()
             .build()
 
@@ -201,7 +277,7 @@ class SupabaseRepository {
             val request = Request.Builder()
                 .url("${BuildConfig.SUPABASE_URL}/rest/v1/cameras")
                 .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
+                .addHeader("Authorization", "Bearer ${authBearer()}")
                 .addHeader("Prefer", "resolution=merge-duplicates")
                 .post(payload.toString().toRequestBody(jsonType))
                 .build()
@@ -215,7 +291,7 @@ class SupabaseRepository {
         val request = Request.Builder()
             .url("${BuildConfig.SUPABASE_URL}/rest/v1/cameras?id=eq.$id")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
+            .addHeader("Authorization", "Bearer ${authBearer()}")
             .delete()
             .build()
         runCatching {
@@ -228,7 +304,7 @@ class SupabaseRepository {
         val request = Request.Builder()
             .url("${BuildConfig.SUPABASE_URL}/rest/v1/events?select=*&order=created_at.desc")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
+            .addHeader("Authorization", "Bearer ${authBearer()}")
             .get()
             .build()
 
@@ -282,7 +358,7 @@ class SupabaseRepository {
         val request = Request.Builder()
             .url("${BuildConfig.SUPABASE_URL}/rest/v1/events")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
+            .addHeader("Authorization", "Bearer ${authBearer()}")
             .addHeader("Prefer", "resolution=merge-duplicates")
             .post(payload.toString().toRequestBody(jsonType))
             .build()
@@ -297,7 +373,7 @@ class SupabaseRepository {
         val request = Request.Builder()
             .url("${BuildConfig.SUPABASE_URL}/rest/v1/events?id=eq.$id")
             .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-            .addHeader("Authorization", "Bearer ${BuildConfig.SUPABASE_ANON_KEY}")
+            .addHeader("Authorization", "Bearer ${authBearer()}")
             .delete()
             .build()
         runCatching {

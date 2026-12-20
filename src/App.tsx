@@ -21,6 +21,7 @@ import { LiveViewScreen } from './screens/LiveViewScreen';
 import { EventsGalleryScreen } from './screens/EventsGalleryScreen';
 import { CameraModeScreen } from './screens/CameraModeScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { AuthScreen } from './screens/AuthScreen';
 import {
   deleteCameraFromSupabase,
   deleteEventFromSupabase,
@@ -28,6 +29,7 @@ import {
   fetchEventsFromSupabase,
   insertEventToSupabase,
   isSupabaseConfigured,
+  signOutUser,
   supabase,
   upsertCameraToSupabase,
 } from './lib/supabase';
@@ -46,10 +48,31 @@ export const App: React.FC = () => {
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [dbReady, setDbReady] = useState(false);
+  const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
 
-  // Sync initial data & Realtime changes from Supabase
+  // Listen to Supabase Auth session
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
+
+    supabase.auth.getSession().then(({ data }) => {
+      setUserEmail(data.session?.user?.email ?? null);
+      setAuthChecked(true);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email ?? null);
+      setAuthChecked(true);
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Sync initial data & Realtime changes from Supabase once logged in
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !userEmail) return;
 
     let active = true;
 
@@ -106,7 +129,7 @@ export const App: React.FC = () => {
       active = false;
       supabase?.removeChannel(channel);
     };
-  }, []);
+  }, [userEmail]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -246,6 +269,20 @@ export const App: React.FC = () => {
     setActiveTab(tab);
   };
 
+  if (isSupabaseConfigured && !authChecked) {
+    return (
+      <div className="min-h-screen w-full max-w-[390px] mx-auto bg-light-surface dark:bg-dark-surface flex items-center justify-center">
+        <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Memeriksa sesi...
+        </span>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !userEmail) {
+    return <AuthScreen />;
+  }
+
   return (
     <div className="min-h-screen w-full max-w-[390px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col justify-between pb-[96px] border-x border-light-outline-variant/30 dark:border-dark-outline-variant/30">
       <Header
@@ -298,8 +335,17 @@ export const App: React.FC = () => {
         ) : (
           <SettingsScreen
             settings={settings}
+            userEmail={userEmail}
             onUpdateSettings={(patch) => setSettings((s) => ({ ...s, ...patch }))}
             onUnlinkDevice={handleUnlinkDevice}
+            onSignOut={
+              isSupabaseConfigured
+                ? () => {
+                    void signOutUser();
+                    setDbReady(false);
+                  }
+                : undefined
+            }
           />
         )}
       </main>

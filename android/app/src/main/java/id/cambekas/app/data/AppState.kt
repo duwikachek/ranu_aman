@@ -81,4 +81,22 @@ class PrefsStore(context: Context) {
             .putFloat("det_storage_quota_gb", d.storageQuotaGb)
             .apply()
     }
+
+    fun loadAuthToken(): String? = prefs.getString("auth_access_token", null)
+
+    fun loadAuthEmail(): String? = prefs.getString("auth_user_email", null)
+
+    fun saveAuthSession(token: String, email: String) {
+        prefs.edit()
+            .putString("auth_access_token", token)
+            .putString("auth_user_email", email)
+            .apply()
+    }
+
+    fun clearAuthSession() {
+        prefs.edit()
+            .remove("auth_access_token")
+            .remove("auth_user_email")
+            .apply()
+    }
 }

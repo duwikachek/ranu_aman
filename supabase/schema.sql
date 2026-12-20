@@ -42,30 +42,48 @@ create table if not exists public.events (
   created_at timestamptz not null default now()
 );
 
--- Berikan hak akses tabel ke role anon dan authenticated
-grant usage on schema public to anon, authenticated;
-grant all privileges on table public.cameras to anon, authenticated;
-grant all privileges on table public.events to anon, authenticated;
+-- Berikan hak akses tabel hanya ke role authenticated (pengguna yang sudah login)
+revoke all on table public.cameras from anon;
+revoke all on table public.events from anon;
+grant usage on schema public to authenticated;
+grant all privileges on table public.cameras to authenticated;
+grant all privileges on table public.events to authenticated;
 
 -- Aktifkan Row Level Security (RLS)
 alter table public.cameras enable row level security;
 alter table public.events enable row level security;
 
--- Kebijakan akses cepat untuk tahap prototipe pribadi (bisa diperketat ke auth.uid() setelah Google Login aktif)
+-- Kebijakan akses bersama keluarga (hanya pengguna yang sudah login)
 drop policy if exists "Allow anon read write cameras" on public.cameras;
-create policy "Allow anon read write cameras"
+drop policy if exists "Allow authenticated read write cameras" on public.cameras;
+create policy "Allow authenticated read write cameras"
   on public.cameras for all
-  to anon, authenticated
+  to authenticated
   using (true)
   with check (true);
 
 drop policy if exists "Allow anon read write events" on public.events;
-create policy "Allow anon read write events"
+drop policy if exists "Allow authenticated read write events" on public.events;
+create policy "Allow authenticated read write events"
   on public.events for all
-  to anon, authenticated
+  to authenticated
   using (true)
   with check (true);
 
--- Aktifkan Realtime untuk tabel cameras dan events
-alter publication supabase_realtime add table public.cameras;
-alter publication supabase_realtime add table public.events;
+-- Aktifkan Realtime untuk tabel cameras dan events (aman dijalankan ulang)
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'cameras'
+  ) then
+    alter publication supabase_realtime add table public.cameras;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'events'
+  ) then
+    alter publication supabase_realtime add table public.events;
+  end if;
+end $$;

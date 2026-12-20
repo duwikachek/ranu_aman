@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.FlipCameraAndroid
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Thermostat
@@ -47,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -58,6 +60,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import id.cambekas.app.camera.CameraCaptureController
@@ -73,10 +77,170 @@ import id.cambekas.app.camera.CameraPreviewBox
 import id.cambekas.app.data.AppSettings
 import id.cambekas.app.data.DetectionSettings
 import id.cambekas.app.data.LocalRecordingManager
+import id.cambekas.app.data.SupabaseRepository
 import id.cambekas.app.service.CameraForegroundService
 import id.cambekas.app.ui.theme.ObsidianColors
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.random.Random
+
+@Composable
+fun AuthScreen(
+    repo: SupabaseRepository,
+    onAuthenticated: (token: String, email: String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var mode by remember { mutableStateOf("Masuk") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var infoMsg by remember { mutableStateOf<String?>(null) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Videocam,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(10.dp)
+                            .size(24.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "CamBekas",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "AKSES KELUARGA · SUPABASE AUTH",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            SegmentedOptionsRow(
+                options = listOf("Masuk", "Daftar Akun"),
+                selected = mode,
+                onSelect = {
+                    mode = it
+                    errorMsg = null
+                    infoMsg = null
+                }
+            )
+
+            SettingsCard {
+                Text(
+                    text = if (mode == "Masuk") {
+                        "Masuk untuk memantau kamera rumah dan rekaman bersama keluarga."
+                    } else {
+                        "Buat akun baru untuk HP anggota keluarga atau perangkat kamera."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Kata Sandi (min. 6 karakter)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (infoMsg != null) {
+                    Text(
+                        text = infoMsg!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ObsidianColors.Success
+                    )
+                }
+
+                Button(
+                    enabled = !loading,
+                    onClick = {
+                        val cleanEmail = email.trim()
+                        if (cleanEmail.isBlank() || password.length < 6) {
+                            errorMsg = "Masukkan email yang valid dan kata sandi minimal 6 karakter."
+                            return@Button
+                        }
+                        loading = true
+                        errorMsg = null
+                        infoMsg = null
+                        scope.launch {
+                            val res = if (mode == "Masuk") {
+                                repo.signIn(cleanEmail, password)
+                            } else {
+                                repo.signUp(cleanEmail, password)
+                            }
+                            loading = false
+                            when {
+                                res.error != null -> errorMsg = res.error
+                                res.needsConfirmation -> {
+                                    infoMsg = "Pendaftaran berhasil. Periksa email Anda untuk konfirmasi lalu masuk."
+                                    mode = "Masuk"
+                                }
+                                !res.accessToken.isNullOrBlank() -> {
+                                    onAuthenticated(res.accessToken, res.email ?: cleanEmail)
+                                }
+                            }
+                        }
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Text(
+                        when {
+                            loading -> "Memproses..."
+                            mode == "Masuk" -> "Masuk ke CamBekas"
+                            else -> "Buat Akun Baru"
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun CameraHostScreen(
@@ -580,10 +744,14 @@ fun CameraHostScreen(
 @Composable
 fun FullSettingsScreen(
     settings: AppSettings,
+    userEmail: String?,
     onUpdateSettings: (AppSettings) -> Unit,
-    onUnlinkDevice: () -> Unit
+    onUnlinkDevice: () -> Unit,
+    onSignOut: (() -> Unit)? = null
 ) {
     var confirmUnlink by remember { mutableStateOf(false) }
+    val accountLabel = userEmail?.takeIf { it.isNotBlank() } ?: "Lokal saja · Tanpa Google Drive"
+    val avatarChar = userEmail?.firstOrNull()?.uppercaseChar()?.toString() ?: "L"
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -626,12 +794,15 @@ fun FullSettingsScreen(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("L", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(avatarChar, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
                         Column {
-                            Text("Penyimpanan Memori HP", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Lokal saja · Tanpa Google Drive",
+                                if (userEmail != null) "Akun Terdaftar" else "Penyimpanan Memori HP",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                accountLabel,
                                 fontFamily = FontFamily.Monospace,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -777,8 +948,22 @@ fun FullSettingsScreen(
             }
         }
 
-        // Destructive Action: Putuskan Tautan Perangkat
+        // Destructive Actions: Keluar Akun & Putuskan Tautan Perangkat
         item {
+            if (onSignOut != null) {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Keluar Akun")
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             if (!confirmUnlink) {
                 OutlinedButton(
                     onClick = { confirmUnlink = true },

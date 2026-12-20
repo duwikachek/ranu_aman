@@ -5,16 +5,22 @@ import { ToggleSwitch } from '../components/ToggleSwitch';
 
 interface SettingsScreenProps {
   settings: SystemSettings;
+  userEmail?: string | null;
   onUpdateSettings: (patch: Partial<SystemSettings>) => void;
   onUnlinkDevice: () => void;
+  onSignOut?: () => void;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   settings,
+  userEmail,
   onUpdateSettings,
   onUnlinkDevice,
+  onSignOut,
 }) => {
   const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const displayEmail = userEmail || settings.googleEmail;
+  const initialLetter = displayEmail.charAt(0).toUpperCase() || 'U';
 
   return (
     <div className="flex flex-col gap-gutter-lg">
@@ -42,15 +48,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <div className="flex items-center gap-gutter-sm min-w-0">
               <div className="w-10 h-10 shrink-0 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center">
                 <span className="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                  D
+                  {initialLetter}
                 </span>
               </div>
               <div className="flex flex-col min-w-0">
                 <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                  Akun Google
+                  Akun Terdaftar
                 </span>
                 <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                  {settings.googleEmail}
+                  {displayEmail}
                 </span>
               </div>
             </div>
@@ -278,8 +284,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </article>
       </section>
 
-      {/* Isolated Destructive Action */}
-      <section className="pt-gutter-xs pb-gutter-md">
+      {/* Isolated Destructive Actions */}
+      <section className="pt-gutter-xs pb-gutter-md flex flex-col gap-gutter-sm">
+        {onSignOut && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm min-h-[44px] rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high"
+          >
+            <Icon name="logout" className="text-[18px]" />
+            <span>Keluar Akun</span>
+          </button>
+        )}
         {!confirmUnlink ? (
           <button
             type="button"

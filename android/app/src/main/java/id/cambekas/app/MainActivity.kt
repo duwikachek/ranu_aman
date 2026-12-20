@@ -51,6 +51,7 @@ import id.cambekas.app.data.LocalRecordingManager
 import id.cambekas.app.data.PrefsStore
 import id.cambekas.app.data.SampleData
 import id.cambekas.app.data.SupabaseRepository
+import id.cambekas.app.ui.screens.AuthScreen
 import id.cambekas.app.ui.screens.CameraHostScreen
 import id.cambekas.app.ui.screens.EventsGalleryScreen
 import id.cambekas.app.ui.screens.FullSettingsScreen
@@ -95,7 +96,21 @@ private fun CamBekasApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val repo = remember { SupabaseRepository() }
+    var authToken by remember { mutableStateOf(prefsStore.loadAuthToken()) }
+    var authEmail by remember { mutableStateOf(prefsStore.loadAuthEmail()) }
+    val repo = remember(authToken) { SupabaseRepository(accessToken = authToken) }
+
+    if (repo.isConfigured && authToken.isNullOrBlank()) {
+        AuthScreen(
+            repo = repo,
+            onAuthenticated = { token, email ->
+                prefsStore.saveAuthSession(token, email)
+                authToken = token
+                authEmail = email
+            }
+        )
+        return
+    }
 
     var appMode by remember { mutableStateOf(AppMode.MONITOR) }
     var activeTab by remember { mutableStateOf(MonitorTab.KAMERA) }
@@ -399,6 +414,7 @@ private fun CamBekasApp(
 
                     MonitorTab.PENGATURAN -> FullSettingsScreen(
                         settings = settings,
+                        userEmail = authEmail,
                         onUpdateSettings = onUpdateSettings,
                         onUnlinkDevice = {
                             if (cameras.size > 1) {
@@ -412,7 +428,14 @@ private fun CamBekasApp(
                             } else {
                                 showToast("Minimal 1 kamera tetap ditautkan.")
                             }
-                        }
+                        },
+                        onSignOut = if (repo.isConfigured) {
+                            {
+                                prefsStore.clearAuthSession()
+                                authToken = null
+                                authEmail = null
+                            }
+                        } else null
                     )
                 }
             }
