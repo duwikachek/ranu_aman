@@ -79,7 +79,15 @@ export const LiveViewScreen: React.FC<LiveViewScreenProps> = ({
     return () => clearInterval(timer);
   }, [isRecording]);
 
-  if (!camera) return null;
+  if (!camera) {
+    return (
+      <div className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center">
+        <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          Belum ada kamera. Tekan Pindai QR di kanan atas untuk menautkan kamera.
+        </p>
+      </div>
+    );
+  }
 
   const handleToggleRecord = () => {
     if (isRecording) {

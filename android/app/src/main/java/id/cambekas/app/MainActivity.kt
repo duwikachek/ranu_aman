@@ -119,9 +119,9 @@ private fun CamBekasApp(
 
     var appMode by remember { mutableStateOf(AppMode.MONITOR) }
     var activeTab by remember { mutableStateOf(MonitorTab.KAMERA) }
-    var cameras by remember { mutableStateOf(SampleData.cameras) }
-    var selectedCameraId by remember { mutableStateOf(SampleData.cameras.first().id) }
-    var events by remember { mutableStateOf(SampleData.events) }
+    var cameras by remember { mutableStateOf<List<CameraItem>>(emptyList()) }
+    var selectedCameraId by remember { mutableStateOf("") }
+    var events by remember { mutableStateOf<List<EventItem>>(emptyList()) }
     var detection by remember { mutableStateOf(prefsStore.loadDetection()) }
     var showQrDialog by remember { mutableStateOf(false) }
 
@@ -133,12 +133,12 @@ private fun CamBekasApp(
             }
         }
         val dbCameras = repo.fetchCameras()
-        if (!dbCameras.isNullOrEmpty()) {
+        if (dbCameras != null) {
             cameras = dbCameras
-            selectedCameraId = dbCameras.first().id
+            selectedCameraId = dbCameras.firstOrNull()?.id ?: ""
         }
         val dbEvents = repo.fetchEvents()
-        if (!dbEvents.isNullOrEmpty()) {
+        if (dbEvents != null) {
             events = dbEvents
         }
     }
@@ -435,16 +435,16 @@ private fun CamBekasApp(
                         userEmail = authEmail,
                         onUpdateSettings = onUpdateSettings,
                         onUnlinkDevice = {
-                            if (cameras.size > 1) {
+                            if (cameras.isNotEmpty()) {
                                 val removed = cameras.last()
                                 cameras = cameras.dropLast(1)
                                 if (selectedCameraId == removed.id) {
-                                    selectedCameraId = cameras.first().id
+                                    selectedCameraId = cameras.firstOrNull()?.id ?: ""
                                 }
                                 scope.launch { repo.deleteCamera(removed.id) }
                                 showToast("Tautan \"${removed.name}\" diputuskan.")
                             } else {
-                                showToast("Minimal 1 kamera tetap ditautkan.")
+                                showToast("Belum ada kamera yang ditautkan.")
                             }
                         },
                         onSignOut = if (repo.isConfigured) {

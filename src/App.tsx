@@ -39,9 +39,15 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('kamera');
   const [showCameraHome, setShowCameraHome] = useState(false);
 
-  const [cameras, setCameras] = useState<CameraDevice[]>(INITIAL_CAMERAS);
-  const [selectedCameraId, setSelectedCameraId] = useState<string>(INITIAL_CAMERAS[0].id);
-  const [clips, setClips] = useState<EventClip[]>(INITIAL_CLIPS);
+  const [cameras, setCameras] = useState<CameraDevice[]>(
+    isSupabaseConfigured ? [] : INITIAL_CAMERAS
+  );
+  const [selectedCameraId, setSelectedCameraId] = useState<string>(
+    isSupabaseConfigured ? '' : INITIAL_CAMERAS[0].id
+  );
+  const [clips, setClips] = useState<EventClip[]>(
+    isSupabaseConfigured ? [] : INITIAL_CLIPS
+  );
   const [settings, setSettings] = useState<SystemSettings>(INITIAL_SETTINGS);
   const [detection, setDetection] = useState<DetectionSettings>(INITIAL_DETECTION_SETTINGS);
 
@@ -86,13 +92,11 @@ export const App: React.FC = () => {
 
       if (!camRes.error && camRes.cameras) {
         setDbReady(true);
-        if (camRes.cameras.length > 0) {
-          setCameras(camRes.cameras);
-          setSelectedCameraId(camRes.cameras[0].id);
-        }
+        setCameras(camRes.cameras);
+        setSelectedCameraId(camRes.cameras[0]?.id ?? '');
       }
 
-      if (!evtRes.error && evtRes.events && evtRes.events.length > 0) {
+      if (!evtRes.error && evtRes.events) {
         setClips(evtRes.events);
       }
     };
@@ -106,7 +110,7 @@ export const App: React.FC = () => {
         { event: '*', schema: 'public', table: 'cameras' },
         () => {
           fetchCamerasFromSupabase().then((res) => {
-            if (active && res.cameras && res.cameras.length > 0) {
+            if (active && res.cameras) {
               setCameras(res.cameras);
             }
           });
@@ -251,16 +255,16 @@ export const App: React.FC = () => {
   };
 
   const handleUnlinkDevice = () => {
-    if (cameras.length > 1) {
+    if (cameras.length > 0) {
       const removed = cameras[cameras.length - 1];
       setCameras((prev) => prev.slice(0, -1));
       if (dbReady) void deleteCameraFromSupabase(removed.id);
       if (selectedCameraId === removed.id) {
-        setSelectedCameraId(cameras[0].id);
+        setSelectedCameraId(cameras[0]?.id ?? '');
       }
       showToast(`Tautan "${removed.name}" diputuskan.`);
     } else {
-      showToast('Minimal 1 kamera tetap ditautkan untuk demo.');
+      showToast('Belum ada kamera yang ditautkan.');
     }
   };
 

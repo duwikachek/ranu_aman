@@ -89,6 +89,16 @@ export const MonitorCamerasScreen: React.FC<MonitorCamerasScreenProps> = ({
             </div>
 
             {/* Camera List / Grid (1-3 Cameras per PRD FR-05) */}
+            {cameras.length === 0 ? (
+              <div className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+                <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                  Belum ada kamera terpasang
+                </h2>
+                <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Buka Mode Kamera di HP bekas, lalu tekan Pindai QR di kanan atas untuk menautkan kamera (maks. 3 kamera).
+                </p>
+              </div>
+            ) : (
             <div className={layoutMode === 'grid' ? 'grid grid-cols-2 gap-gutter-sm' : 'grid grid-cols-1 gap-gutter-md'}>
               {cameras.map((cam) => {
                 const isLowLight = cam.status === 'low-light' || cam.lowLightEnabled;
@@ -205,6 +215,7 @@ export const MonitorCamerasScreen: React.FC<MonitorCamerasScreenProps> = ({
                 );
               })}
             </div>
+            )}
           </div>
         ) : (
           /* Mode Kamera Quick Preview Card */

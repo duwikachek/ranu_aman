@@ -155,7 +155,32 @@ fun MonitorListScreen(
             }
         }
 
-        if (!gridMode) {
+        if (cameras.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Belum ada kamera terpasang",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Buka Mode Kamera di HP bekas, lalu tekan Pindai QR di kanan atas untuk menautkan kamera (maks. 3 kamera).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else if (!gridMode) {
             items(cameras, key = { it.id }) { cam ->
                 CameraCard(cam = cam, compact = false, onClick = { onSelectCamera(cam.id) })
             }
@@ -436,7 +461,17 @@ fun LiveViewScreen(
     onCapturePhoto: (CameraItem) -> Unit,
     onSaveRecording: (CameraItem, Int) -> Unit
 ) {
-    val camera = cameras.find { it.id == selectedCameraId } ?: cameras.firstOrNull() ?: return
+    val camera = cameras.find { it.id == selectedCameraId } ?: cameras.firstOrNull()
+    if (camera == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "Belum ada kamera. Tekan Pindai QR untuk menautkan kamera.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
     var isTalking by remember { mutableStateOf(false) }
     var isRecording by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableIntStateOf(0) }
